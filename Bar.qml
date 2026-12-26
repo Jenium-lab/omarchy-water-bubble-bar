@@ -249,6 +249,8 @@ Item {
     var meta = root.barWidgetRegistry && typeof root.barWidgetRegistry.metadataFor === "function"
       ? root.barWidgetRegistry.metadataFor(String(pluginId || "")) : null
     var dir = meta && meta.sourceDir ? String(meta.sourceDir) : ""
+    if (!dir && root.manifest && root.manifest.id === String(pluginId || ""))
+      dir = root.home + "/.config/omarchy/plugins/" + String(pluginId || "")
     return dir ? dir.replace(/\/$/, "") : ""
   }
 
@@ -804,9 +806,9 @@ Item {
       var found = false
       for (var i = 0; i < root.moduleSlots.length; i++) {
         var it = root.moduleSlots[i]
-        if (it && it.moduleName === "omarchy.indicators" && it.activeItem) {
+        if (it && (it.moduleName === "omarchy.indicators" || it.moduleName === "io.github.jenium-lab.srijan-bar") && it.activeItem && typeof it.activeItem.recomputeCenterReveal === "function") {
           found = true
-          it.activeItem.recomputeReveal()
+          it.activeItem.recomputeCenterReveal()
           return "found after=" + it.activeItem.revealInactiveIndicators
         }
       }
@@ -818,7 +820,7 @@ Item {
       var out = "x=" + root.pointerX + " y=" + root.pointerY + " area=" + (a ? "yes" : "NO") + " gx=" + (g ? g.x : -1) + " gy=" + (g ? g.y : -1) + " gw=" + (a ? a.width : -1) + " gh=" + (a ? a.height : -1) + " overBar=" + root._pointerOverBar + " overCenter=" + root._pointerOverCenter + " held=" + root.centerSectionRevealHeld
       for (var i = 0; i < root.moduleSlots.length; i++) {
         var it = root.moduleSlots[i]
-        if (it && it.moduleName === "omarchy.indicators") { var wd = it.activeItem; out += " | w=" + (wd ? wd.width : -1) + " reveal=" + (wd ? wd.revealInactiveIndicators : "none") + " bar=" + (wd && wd.bar ? "yes" : "no") + " held=" + (wd && wd.bar ? wd.bar.centerSectionRevealHeld : "na") + " suppressed=" + (wd && wd.bar ? wd.bar.centerHoverRevealSuppressed : "na") + " always=" + (wd ? wd.alwaysShowIndicators : "na") + " alwaysType=" + (wd ? typeof wd.alwaysShowIndicators : "na") + " barType=" + (wd ? typeof wd.bar : "na") + " heldType=" + (wd && wd.bar ? typeof wd.bar.centerSectionRevealHeld : "na") + " suppType=" + (wd && wd.bar ? typeof wd.bar.centerHoverRevealSuppressed : "na") }
+        if (it && (it.moduleName === "omarchy.indicators" || it.moduleName === "io.github.jenium-lab.srijan-bar")) { var wd = it.activeItem; out += " | w=" + (wd ? wd.width : -1) + " reveal=" + (wd ? wd.revealInactiveIndicators : "none") + " bar=" + (wd && wd.bar ? "yes" : "no") + " held=" + (wd && wd.bar ? wd.bar.centerSectionRevealHeld : "na") + " suppressed=" + (wd && wd.bar ? wd.bar.centerHoverRevealSuppressed : "na") + " always=" + (wd ? wd.alwaysShowIndicators : "na") + " alwaysType=" + (wd ? typeof wd.alwaysShowIndicators : "na") + " barType=" + (wd ? typeof wd.bar : "na") + " heldType=" + (wd && wd.bar ? typeof wd.bar.centerSectionRevealHeld : "na") + " suppType=" + (wd && wd.bar ? typeof wd.bar.centerHoverRevealSuppressed : "na") }
       }
       return out
     }
@@ -2048,15 +2050,16 @@ Item {
     // the binding dependency — the wrapped function call alone wouldn't.
     readonly property var registryComponent: {
       var w = root.barWidgetRegistry.widgets
-      if (customType) return null
-      var registryName = root.canonicalWidgetId(moduleName)
-      return w[registryName] ? w[registryName].component : null
+      var rev = root.barWidgetRegistry.revision
+      var name = root.canonicalWidgetId(moduleName)
+      return w[name] ? w[name].component : null
     }
     readonly property bool qmlCustom: customType === "qml"
     readonly property bool commandCustom: customType === "command"
-    readonly property bool registered: registryComponent !== null
+    readonly property bool registered: registryComponent !== null || ownWidgetLoader.active
     readonly property var activeItem: {
-      if (registered) return registryLoader.item
+      if (registryComponent !== null) return registryLoader.item
+      if (ownWidgetLoader.active) return ownWidgetLoader.item
       if (qmlCustom) return qmlLoader.item
       return componentLoader.item
     }
@@ -2104,7 +2107,7 @@ Item {
 
     Loader {
       id: componentLoader
-      active: !slot.qmlCustom && !slot.registered
+      active: !slot.qmlCustom && registryComponent === null && !ownWidgetLoader.active
       sourceComponent: slot.commandCustom ? customCommandModuleComponent : emptyModuleComponent
       anchors.fill: parent
       opacity: slot.dragSource ? 0.22 : 1.0
@@ -2114,12 +2117,30 @@ Item {
       }
     }
 
+    readonly property string ownWidgetEntry: root.manifest && root.manifest.entryPoints ? (root.manifest.entryPoints.barWidget || "") : ""
+    readonly property string ownWidgetUrl: {
+      if (!ownWidgetEntry || !root.manifest) return ""
+      var path = root.home + "/.config/omarchy/plugins/" + String(root.manifest.id) + "/" + ownWidgetEntry
+      return "file://" + path.split("/").map(function(part) { return encodeURIComponent(part) }).join("/")
+    }
+
     Loader {
       id: registryLoader
       active: slot.registered
       sourceComponent: slot.registered ? slot.registryComponent : null
       anchors.fill: parent
       opacity: slot.dragSource ? 0.22 : 1.0
+      onLoaded: {
+        slot.injectProps()
+        Qt.callLater(slot.injectProps)
+      }
+    }
+
+    Loader {
+      id: ownWidgetLoader
+      active: registryComponent === null && !slot.customType && moduleName === (root.manifest && root.manifest.id) && slot.ownWidgetUrl !== ""
+      source: active ? slot.ownWidgetUrl : ""
+      anchors.fill: parent
       onLoaded: {
         slot.injectProps()
         Qt.callLater(slot.injectProps)

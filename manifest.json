@@ -2,15 +2,78 @@
   "schemaVersion": 1,
   "id": "io.github.jenium-lab.srijan-bar",
   "name": "Floating Bar",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Srijan",
   "license": "MIT",
-  "description": "Water-bubble / liquid-glass Omarchy top bar: detached translucent rounded pills with frosted-glass blur and specular rim (iPhone 17/18 style), compact right pill with chevron toggle, draggable widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.",
+  "description": "Water-bubble / liquid-glass Omarchy top bar and matching dock: translucent rounded pills with frosted-glass blur and specular rim (iPhone 17/18 style), compact right pill, draggable widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.",
   "kinds": [
-    "bar"
+    "bar",
+    "bar-widget"
   ],
   "entryPoints": {
-    "bar": "Bar.qml"
+    "bar": "Bar.qml",
+    "barWidget": "widgets/Indicators.qml"
+  },
+  "barWidget": {
+    "displayName": "Floating Bar Indicators",
+    "description": "Hover-revealed status indicators, including the passwordless sudo shortcut, with no host patches required",
+    "category": "Status",
+    "allowMultiple": true,
+    "schema": [
+      {
+        "key": "items",
+        "type": "multiselect",
+        "label": "Indicators",
+        "description": "Choose which indicators this widget instance should show. Leave empty to show all indicators.",
+        "noSelectionText": "All indicators",
+        "placeholderText": "Search indicators...",
+        "emptyText": "No indicators",
+        "options": [
+          {
+            "value": "PasswordlessSudo",
+            "label": "Passwordless sudo",
+            "description": "Temporary passwordless sudo grant"
+          },
+          {
+            "value": "Dictation",
+            "label": "Dictation",
+            "description": "Voice typing status"
+          },
+          {
+            "value": "ScreenRecording",
+            "label": "Screen recording",
+            "description": "GPU screen recorder status"
+          },
+          {
+            "value": "Reminder",
+            "label": "Reminder",
+            "description": "Queued reminder status"
+          },
+          {
+            "value": "NightLight",
+            "label": "Night light",
+            "description": "Blue-light filter"
+          },
+          {
+            "value": "Dnd",
+            "label": "Do not disturb",
+            "description": "Notification silencing"
+          },
+          {
+            "value": "StayAwake",
+            "label": "Stay awake",
+            "description": "Idle lock and screensaver override"
+          }
+        ]
+      },
+      {
+        "key": "alwaysShow",
+        "type": "boolean",
+        "label": "Always Show",
+        "description": "Show inactive indicators without waiting for hover.",
+        "defaultValue": false
+      }
+    ]
   },
   "omarchy": {
     "clonedFrom": "omarchy.bar"

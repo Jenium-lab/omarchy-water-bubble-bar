@@ -13,24 +13,20 @@ Requires [Omarchy](https://omarchy.org/). No external packages beyond Omarchy it
 ```bash
 omarchy plugin add https://github.com/Jenium-lab/omarchy-water-bubble-bar.git --enable
 omarchy bar use io.github.jenium-lab.srijan-bar
+omarchy plugin enable io.github.jenium-lab.srijan-bar
 ~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/liquid-bar.sh --fix
 omarchy restart shell
 ```
 
 `tools/liquid-bar.sh --fix` enables Omarchy's built-in `bar-glassy` Hyprland
 layer rule so the translucent pills blur the wallpaper behind them; run
-`--off` to disable it.
+`--off` to disable it. For a matching glassy dock shelf, run
+`omarchy-dock background glassy` (Omarchy's built-in toggle; no root edits).
 
-To give the dock the same water-bubble shelf (fully rounded, 58% glass fill,
-specular rim and soft shadow), enable the glassy dock and apply the shelf patch:
-
-```bash
-omarchy-dock background glassy
-~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/dock-bubble.sh --fix
-omarchy restart shell
-```
-
-`tools/dock-bubble.sh --off` reverses the dock patch.
+The plugin also ships a `bar-widget` entry point (`io.github.jenium-lab.srijan-bar`)
+with its own bundled indicators; replace the stock `omarchy.indicators` layout
+entry with `io.github.jenium-lab.srijan-bar` to use it. No system files are
+modified.
 
 Or set `"id": "io.github.jenium-lab.srijan-bar"` under the `bar` key in
 `~/.config/omarchy/shell.json`.
@@ -66,12 +62,12 @@ This is driven by:
   to zero width while the pill is compact.
 - `RightToggle` — the on-bar chevron that toggles `rightPillExpanded`.
 
-**Passwordless sudo indicator.** `omarchy.indicators` includes
-`PasswordlessSudo` in its default entries. Hover the center bar to reveal the
-dimmed `󰟵` icon alongside other inactive indicators; click it to launch
-`omarchy-sudo-passwordless` in a floating terminal (duration choice and
-confirmation), then click the urgent-red icon to disable. On stock Omarchy the
-hover-reveal patch is applied by `tools/compat.sh --fix` (see below).
+**Passwordless sudo indicator.** The bundled `io.github.jenium-lab.srijan-bar`
+indicators widget includes `PasswordlessSudo` in its default entries. Hover the
+center bar to reveal the dimmed `󰟵` icon alongside other inactive indicators;
+click it to launch `omarchy-sudo-passwordless` in a floating terminal (duration
+choice and confirmation), then click the urgent-red icon to disable. No host QML
+patches or privileged writes are required.
 
 Everything else follows the stock `omarchy.bar` behaviour (position,
 transparency, drag-to-reorder widgets, popups, orientation support, custom
@@ -112,14 +108,11 @@ git apply ~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/solfa-servic
 omarchy restart shell
 ```
 
-`tools/compat.sh` checks and re-applies the Solfa compatibility patch;
-`tools/host-compat.sh` checks and (with `--fix` and sudo) applies the two
-root-owned host patches that enable the passwordless-sudo hover reveal on
-Omarchy 4.6.3:
+`tools/compat.sh` checks and re-applies the optional Solfa compatibility patch
+(when Solfa is installed):
 
 ```bash
 ~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/compat.sh
-~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/host-compat.sh --fix
 omarchy restart shell
 ```
 
@@ -131,9 +124,10 @@ reload an already-loaded bar (stale QML cache).
 - `manifest.json` — bar plugin manifest (`clonedFrom: omarchy.bar`).
 - `Bar.qml` — the bar engine (floating pill, right-pill compact/expand logic, local service facade).
 - `BarModel.js` — bar layout/config helpers.
-- `widgets/` — first-party bar widgets with sibling manifests.
-- `indicators/` — small state indicators loaded by `omarchy.indicators`.
-- `tools/compat.sh`, `solfa-service-compat.patch` — optional host compatibility patches.
+- `widgets/Indicators.qml` — bundled indicators bar-widget (`io.github.jenium-lab.srijan-bar`).
+- `indicators/` — small state indicators loaded by that widget.
+- `tools/liquid-bar.sh` — enables/disables Omarchy's built-in `bar-glassy` blur toggle.
+- `tools/compat.sh`, `solfa-service-compat.patch` — optional Solfa compatibility check/patch.
 
 ## Layout
 

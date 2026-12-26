@@ -12,6 +12,7 @@ BarIndicator {
 
   active: granted
   activeText: "󰟵"
+  inactiveText: "󰟵"
   activeTooltipText: I18n.t("bar.disablePasswordlessSudo")
   inactiveTooltipText: "Enable Passwordless Sudo"
   useActiveColor: true
