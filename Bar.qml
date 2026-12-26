@@ -69,7 +69,7 @@ Item {
   readonly property bool notchMode: !vertical && position === "top"
   // Fixed pixels, not Style.space(): the floating look depends on this
   // geometry and must not compress with the font/spacing scale.
-  readonly property int bubbleGap: 8
+  readonly property int bubbleGap: 0
   readonly property int bubbleSideMargin: 12
   readonly property int notchExt: notchMode ? root.bubbleGap : 0
   // Island wrappers exposed by the notch layout so the window input mask can
@@ -1507,9 +1507,9 @@ Item {
           readonly property real unionWidth: centerMods.contentRight - centerMods.contentLeft
 
           anchors.horizontalCenter: parent.horizontalCenter
-          y: root.bubbleGap - 2
+          y: root.bubbleGap
           width: unionWidth > 0 ? unionWidth + hb.pad * 4 : 0
-          height: root.barSize + 4
+          height: root.barSize
 
           CenterModules {
             id: centerMods
