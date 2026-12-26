@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "srijan.bar",
-  "name": "Srijan bar",
-  "version": "1.0.0",
+  "id": "io.github.jenium-lab.srijan-bar",
+  "name": "Floating Bar",
+  "version": "1.1.0",
   "author": "Srijan",
-  "description": "Status bar with a compact right pill and chevron toggle",
+  "license": "MIT",
+  "description": "Omarchy top bar with a compact right pill and chevron toggle, draggable widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.",
   "kinds": [
     "bar"
   ],

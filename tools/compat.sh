@@ -1,18 +1,18 @@
 #!/bin/bash
-# Check that the plugins on this machine still fit the srijan.bar setup.
+# Check that the plugins on this machine still fit the io.github.jenium-lab.srijan-bar setup.
 #
 # Run after `omarchy update`, `omarchy plugin update`, or whenever a widget
 # stops responding:
 #
-#   ~/.config/omarchy/plugins/srijan.bar/tools/compat.sh          # report
-#   ~/.config/omarchy/plugins/srijan.bar/tools/compat.sh --fix    # re-apply patches
+#   ~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/compat.sh          # report
+#   ~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/compat.sh --fix    # re-apply patches
 #
 # Exit status is 0 when everything is wired, 1 when something needs attention.
 
 set -uo pipefail
 
 PLUGINS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
-BAR_DIR="$PLUGINS_DIR/srijan.bar"
+BAR_DIR="$PLUGINS_DIR/io.github.jenium-lab.srijan-bar"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
 FIX=0
 PROBLEMS=0
@@ -37,10 +37,10 @@ PY
 )"
 
 say "Bar"
-if [[ $active_bar == "srijan.bar" ]]; then
-  ok "active bar is srijan.bar"
+if [[ $active_bar == "io.github.jenium-lab.srijan-bar" ]]; then
+  ok "active bar is io.github.jenium-lab.srijan-bar"
 else
-  problem "active bar is '${active_bar:-unknown}', expected srijan.bar (omarchy bar use srijan.bar)"
+  problem "active bar is '${active_bar:-unknown}', expected io.github.jenium-lab.srijan-bar (omarchy bar use io.github.jenium-lab.srijan-bar)"
 fi
 
 if grep -q '^ *function shellFacade' "$BAR_DIR/Bar.qml" 2>/dev/null; then

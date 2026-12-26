@@ -298,7 +298,7 @@ Item {
       for (var key in root.localPluginServices) next[key] = root.localPluginServices[key]
       next[id] = svc
       root.localPluginServices = next
-      console.log("[srijan.bar] local service loaded for " + id + " from " + files[i])
+      console.log("[Floating Bar] local service loaded for " + id + " from " + files[i])
       return svc
     }
 

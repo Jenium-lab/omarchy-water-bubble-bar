@@ -1,11 +1,30 @@
-# Omarchy srijan.bar
+# Floating Bar
 
-A user-owned, customized clone of the Omarchy status bar
-(`omarchy plugin clone omarchy.bar`).
+An Omarchy top bar attached flush to the top edge: compact right section that expands on chevron click, drag-to-reorder widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.
 
-It is the Quickshell implementation of the Omarchy status bar that Srijan
-runs. The bar is mounted at startup and lives inside the long-running
-`omarchy-shell` host.
+![Floating Bar collapsed and expanded on the Omarchy top bar](preview.png)
+
+Requires [Omarchy](https://omarchy.org/). No external packages beyond Omarchy itself.
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/Jenium-lab/srijan-bar.git --enable
+omarchy bar use io.github.jenium-lab.srijan-bar
+omarchy restart shell
+```
+
+Or set `"id": "io.github.jenium-lab.srijan-bar"` under the `bar` key in
+`~/.config/omarchy/shell.json`.
+
+## Remove
+
+```bash
+omarchy bar use omarchy.bar
+omarchy plugin disable io.github.jenium-lab.srijan-bar
+omarchy plugin remove io.github.jenium-lab.srijan-bar --yes
+omarchy restart shell
+```
 
 ## What's customized vs. stock `omarchy.bar`
 
@@ -29,30 +48,16 @@ This is driven by:
   to zero width while the pill is compact.
 - `RightToggle` — the on-bar chevron that toggles `rightPillExpanded`.
 
+**Passwordless sudo indicator.** `omarchy.indicators` includes
+`PasswordlessSudo` in its default entries. Hover the center bar to reveal the
+dimmed `󰟵` icon alongside other inactive indicators; click it to launch
+`omarchy-sudo-passwordless` in a floating terminal (duration choice and
+confirmation), then click the urgent-red icon to disable. On stock Omarchy the
+hover-reveal patch is applied by `tools/compat.sh --fix` (see below).
+
 Everything else follows the stock `omarchy.bar` behaviour (position,
 transparency, drag-to-reorder widgets, popups, orientation support, custom
-QML/command modules, etc. — see the stock bar README for details).
-
-## Install
-
-Requires [Omarchy](https://omarchy.org/).
-
-```bash
-omarchy plugin add https://github.com/<you>/srijan-bar.git --enable
-```
-
-Enable it as the active bar:
-
-```bash
-omarchy bar use srijan.bar
-```
-
-(or set `"id": "srijan.bar"` under the `bar` key in
-`~/.config/omarchy/shell.json`).
-
-> The tray used in the right pill (`srijan.tray`) is a separate widget plugin.
-> Installed it with `omarchy plugin add <srijan-tray-repo-url> --enable` and
-> `omarchy bar move srijan.tray --section right`.
+QML/command modules, etc.).
 
 ## Service-backed widgets
 
@@ -85,7 +90,18 @@ duplicate toasts, keybindings and IPC in that copy. It lives in
 
 ```bash
 cd ~/.config/omarchy/plugins/io.github.sirallap.solfa
-git apply ~/.config/omarchy/plugins/srijan.bar/solfa-service-compat.patch
+git apply ~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/solfa-service-compat.patch
+omarchy restart shell
+```
+
+`tools/compat.sh` checks and re-applies the Solfa compatibility patch;
+`tools/host-compat.sh` checks and (with `--fix` and sudo) applies the two
+root-owned host patches that enable the passwordless-sudo hover reveal on
+Omarchy 4.6.3:
+
+```bash
+~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/compat.sh
+~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/host-compat.sh --fix
 omarchy restart shell
 ```
 
@@ -95,10 +111,11 @@ reload an already-loaded bar (stale QML cache).
 ## Files
 
 - `manifest.json` — bar plugin manifest (`clonedFrom: omarchy.bar`).
-- `Bar.qml` — the bar engine (right-pill compact/expand logic).
+- `Bar.qml` — the bar engine (floating pill, right-pill compact/expand logic, local service facade).
 - `BarModel.js` — bar layout/config helpers.
 - `widgets/` — first-party bar widgets with sibling manifests.
 - `indicators/` — small state indicators loaded by `omarchy.indicators`.
+- `tools/compat.sh`, `solfa-service-compat.patch` — optional host compatibility patches.
 
 ## Layout
 
@@ -109,7 +126,7 @@ To pin a right module so it stays visible when the pill is compact, add
 ```json
 {
   "bar": {
-    "id": "srijan.bar",
+    "id": "io.github.jenium-lab.srijan-bar",
     "layout": {
       "right": [
         { "id": "srijan.tray", "pinned": true },
@@ -121,3 +138,7 @@ To pin a right module so it stays visible when the pill is compact, add
   }
 }
 ```
+
+## License
+
+MIT © 2026 Srijan. See [LICENSE](LICENSE).
