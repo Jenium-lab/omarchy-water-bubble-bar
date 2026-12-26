@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import qs.Commons
 import qs.Ui
 import "BarModel.js" as BarModel
@@ -68,8 +69,8 @@ Item {
   readonly property bool notchMode: !vertical && position === "top"
   // Fixed pixels, not Style.space(): the floating look depends on this
   // geometry and must not compress with the font/spacing scale.
-  readonly property int bubbleGap: 0
-  readonly property int bubbleSideMargin: 0
+  readonly property int bubbleGap: 8
+  readonly property int bubbleSideMargin: 12
   readonly property int notchExt: notchMode ? root.bubbleGap : 0
   // Island wrappers exposed by the notch layout so the window input mask can
   // pass clicks through the transparent rest of the strip.
@@ -1444,36 +1445,41 @@ Item {
           root.islandRight = null
         }
 
-        // Pill backgrounds. Fully rounded ends (radius = height / 2); the
-        // tops no longer tuck against the screen edge — they float.
-        Rectangle {
-          visible: leftIsle.width > 0
-          x: leftIsle.x
-          y: leftIsle.y
-          width: leftIsle.width
-          height: leftIsle.height
-          color: root.background
-          radius: height / 2
-        }
+        // Water-bubble pills: translucent glass, bright specular rim and
+        // soft shadow. Hyprland blurs the wallpaper behind them when
+        // tools/liquid-bar.sh --fix is enabled.
+        Repeater {
+          model: [leftIsle, centerIsle, rightIsle]
 
-        Rectangle {
-          visible: centerIsle.width > 0
-          x: centerIsle.x
-          y: centerIsle.y
-          width: centerIsle.width
-          height: centerIsle.height
-          color: root.background
-          radius: height / 2
-        }
+          Rectangle {
+            required property Item modelData
+            visible: modelData.width > 0
+            x: modelData.x
+            y: modelData.y
+            width: modelData.width
+            height: modelData.height
+            radius: height / 2
+            color: Qt.rgba(root.background.r, root.background.g, root.background.b, 0.58)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.22)
+            layer.enabled: true
+            layer.effect: MultiEffect {
+              shadowEnabled: true
+              shadowColor: Qt.rgba(0, 0, 0, 0.32)
+              shadowBlur: 0.7
+              shadowVerticalOffset: 0.08
+              shadowScale: 1.06
+            }
 
-        Rectangle {
-          visible: rightIsle.width > 0
-          x: rightIsle.x
-          y: rightIsle.y
-          width: rightIsle.width
-          height: rightIsle.height
-          color: root.background
-          radius: height / 2
+            Rectangle {
+              x: parent.radius
+              y: 1
+              width: parent.width - parent.radius * 2
+              height: 1
+              radius: 0.5
+              color: Qt.rgba(1, 1, 1, 0.28)
+            }
+          }
         }
 
         Item {
@@ -1501,9 +1507,9 @@ Item {
           readonly property real unionWidth: centerMods.contentRight - centerMods.contentLeft
 
           anchors.horizontalCenter: parent.horizontalCenter
-          y: root.bubbleGap
+          y: root.bubbleGap - 2
           width: unionWidth > 0 ? unionWidth + hb.pad * 4 : 0
-          height: root.barSize
+          height: root.barSize + 4
 
           CenterModules {
             id: centerMods

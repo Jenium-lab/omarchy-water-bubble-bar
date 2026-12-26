@@ -1,6 +1,6 @@
 # Floating Bar
 
-An Omarchy top bar attached flush to the top edge: compact right section that expands on chevron click, drag-to-reorder widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.
+A water-bubble / liquid-glass Omarchy top bar: detached translucent rounded pills with a specular rim, soft shadow and Hyprland frosted-glass blur (iPhone 17/18 style). Compact right pill expands on chevron click, with drag-to-reorder widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.
 
 ![Floating Bar collapsed and expanded on the Omarchy top bar](preview.png)
 
@@ -11,8 +11,13 @@ Requires [Omarchy](https://omarchy.org/). No external packages beyond Omarchy it
 ```bash
 omarchy plugin add https://github.com/Jenium-lab/srijan-bar.git --enable
 omarchy bar use io.github.jenium-lab.srijan-bar
+~/.config/omarchy/plugins/io.github.jenium-lab.srijan-bar/tools/liquid-bar.sh --fix
 omarchy restart shell
 ```
+
+`tools/liquid-bar.sh --fix` enables Omarchy's built-in `bar-glassy` Hyprland
+layer rule so the translucent pills blur the wallpaper behind them; run
+`--off` to disable it.
 
 Or set `"id": "io.github.jenium-lab.srijan-bar"` under the `bar` key in
 `~/.config/omarchy/shell.json`.

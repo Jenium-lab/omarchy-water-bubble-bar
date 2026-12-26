@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "author": "Srijan",
   "license": "MIT",
-  "description": "Omarchy top bar with a compact right pill and chevron toggle, draggable widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.",
+  "description": "Water-bubble / liquid-glass Omarchy top bar: detached translucent rounded pills with frosted-glass blur and specular rim (iPhone 17/18 style), compact right pill with chevron toggle, draggable widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.",
   "kinds": [
     "bar"
   ],
