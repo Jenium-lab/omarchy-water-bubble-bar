@@ -2,7 +2,9 @@
 
 A water-bubble / liquid-glass Omarchy top bar and matching dock: translucent rounded pills flush with the top edge, a specular rim, soft shadow and Hyprland frosted-glass blur (iPhone 17/18 style). Compact right pill expands on chevron click, with drag-to-reorder widgets, service-backed widget support, and hover-revealed indicators including a passwordless sudo shortcut.
 
-![Floating Bar collapsed and expanded on the Omarchy top bar](preview.png)
+![Floating Bar water-bubble top bar and matching glassy dock](preview.png)
+
+Close-ups: [top bar](screenshots/top-bar.png) · [dock shelf](screenshots/dock.png).
 
 Requires [Omarchy](https://omarchy.org/). No external packages beyond Omarchy itself.
 
