@@ -54,6 +54,44 @@ omarchy bar use srijan.bar
 > Installed it with `omarchy plugin add <srijan-tray-repo-url> --enable` and
 > `omarchy bar move srijan.tray --section right`.
 
+## Service-backed widgets
+
+A replacement bar gets a scoped shell API (`PluginShellApi`) that cannot see
+another plugin's service; only the built-in bar gets service-capable widget
+facades. `summon`/`hide`/`toggle` and `updateEntryInline` are allowed (this
+manifest is a `bar`), but `serviceFor()` is not, so a widget asking for its
+own plugin's service would get `null`, render dimmed and stop responding to
+clicks.
+
+`Bar.qml` closes that gap from the bar side, so **widget plugins need no
+patches**:
+
+- `shellFacade()` wraps the host's scoped API and answers `serviceFor()` from
+  the bar-local services first, delegating every other member unchanged.
+  Widgets keep using the documented `bar.shell.serviceFor(id)`.
+- `ensureLocalService()` loads that service from the plugin directory, lazily,
+  the first time a widget asks. Explicit paths live in `localServiceEntries`;
+  `localServiceConventions` covers the usual layouts (`Service.qml`,
+  `integration/Service.qml`, ...) so new service-backed widgets work without
+  editing this file.
+- `serviceForWidget()` stays available for widgets that check it first.
+
+Currently wired: `io.github.sirallap.solfa` and `naolselemon.daymark`.
+
+The only remaining plugin-side edit is inside Solfa: with a replacement bar the
+shell also keeps its own unwired Solfa service, so `Service.qml` suppresses its
+duplicate toasts, keybindings and IPC in that copy. It lives in
+`solfa-service-compat.patch`; re-apply it after updating Solfa:
+
+```bash
+cd ~/.config/omarchy/plugins/io.github.sirallap.solfa
+git apply ~/.config/omarchy/plugins/srijan.bar/solfa-service-compat.patch
+omarchy restart shell
+```
+
+Plugin code edits need `omarchy restart shell`; a plugin rescan does not
+reload an already-loaded bar (stale QML cache).
+
 ## Files
 
 - `manifest.json` — bar plugin manifest (`clonedFrom: omarchy.bar`).

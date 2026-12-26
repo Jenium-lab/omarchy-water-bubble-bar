@@ -1,0 +1,54 @@
+diff --git i/Service.qml w/Service.qml
+index 409e467..9ccaa7b 100644
+--- i/Service.qml
++++ w/Service.qml
+@@ -761,7 +761,10 @@ Item {
+ 
+   function toast() {
+     if (root.pendingToast === "" || root.pendingToast !== root.videoId) return
+-    if (!root.setting("notify", true) || root.panelOpen) { root.pendingToast = ""; return }
++    // A service no bar has wired is the shell's copy, not the UI's. In a
++    // replacement bar the UI uses a second, bar-local service; only that one
++    // may post toasts, or every song change would notify twice.
++    if (!root.shell || !root.setting("notify", true) || root.panelOpen) { root.pendingToast = ""; return }
+     if (root.isAd || !root.title) return
+     root.pendingToast = ""
+     var text = Model.notifyText(root.player)
+@@ -801,7 +804,10 @@ Item {
+     var p = Quickshell.env("OMARCHY_PATH")
+     return p ? (p + "/bin/omarchy-shell") : "/usr/share/omarchy/bin/omarchy-shell"
+   }
+-  readonly property bool wantKeys: root.setting("globalKeys", true)
++  // Only a service wired to a bar registers shortcuts. In a replacement bar
++  // the shell's unwired copy must stay out of the way; the bar-local copy
++  // owns the keys.
++  readonly property bool wantKeys: !!root.shell && root.setting("globalKeys", true)
+   property bool keysRegistered: false
+   property string lastBindsJson: ""
+   onWantKeysChanged: root.syncKeys()
+@@ -869,9 +875,22 @@ Item {
+   IpcHandler {
+     target: "io.github.sirallap.solfa"
+ 
+-    function toggle(): void { if (root.shell) root.shell.toggle(root.pluginId, "{}") }
+-    function open(): void { if (root.shell) root.shell.summon(root.pluginId, "{}") }
+-    function close(): void { if (root.shell) root.shell.hide(root.pluginId) }
++    // A replacement bar makes the shell's copy the IPC target while the UI
++    // runs on a bar-local copy with no plugin API of its own. Fall back to the
++    // shell's own IPC target so `solfa open/toggle/close` still reach the
++    // widget that is actually on the bar.
++    function toggle(): void {
++      if (root.shell) { root.shell.toggle(root.pluginId, "{}"); return }
++      Quickshell.execDetached([root.omarchyShellBin, "shell", "toggle", root.pluginId, "{}"])
++    }
++    function open(): void {
++      if (root.shell) { root.shell.summon(root.pluginId, "{}"); return }
++      Quickshell.execDetached([root.omarchyShellBin, "shell", "summon", root.pluginId, "{}"])
++    }
++    function close(): void {
++      if (root.shell) { root.shell.hide(root.pluginId); return }
++      Quickshell.execDetached([root.omarchyShellBin, "shell", "hide", root.pluginId])
++    }
+     function playPause(): void { root.togglePlaying() }
+     function next(): void { root.next() }
+     function previous(): void { root.previous() }

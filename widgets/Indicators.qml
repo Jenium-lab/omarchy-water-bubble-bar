@@ -8,14 +8,42 @@ BarWidget {
   id: root
   moduleName: "omarchy.indicators"
 
-  readonly property var defaultIndicatorEntries: [ "Dictation", "ScreenRecording", "Reminder", "NightLight", "Dnd", "StayAwake" ]
+  readonly property var defaultIndicatorEntries: [ "PasswordlessSudo", "Dictation", "ScreenRecording", "Reminder", "NightLight", "Dnd", "StayAwake" ]
   readonly property var indicatorEntries: indicatorEntriesFromSettings(settings)
   property var activeIndicatorIds: []
   property var indicatorActiveStates: ({})
   property bool indicatorAreaHovered: false
   property bool indicatorItemHovered: false
   readonly property bool alwaysShowIndicators: setting("alwaysShow", false) === true
-  readonly property bool revealInactiveIndicators: alwaysShowIndicators || indicatorAreaHovered || indicatorItemHovered || (bar && bar.centerSectionRevealHeld === true && bar.centerHoverRevealSuppressed !== true)
+  property bool revealInactiveIndicators: false
+
+  // `bar` is injected imperatively after the widget is created. A readonly
+  // binding evaluated before injection can stay false forever because the
+  // injected object's properties are not tracked as bindings here. Recompute
+  // explicitly whenever any input changes so the capsule always follows hover.
+  function recomputeReveal() {
+    root.revealInactiveIndicators = root.alwaysShowIndicators || root.indicatorAreaHovered || root.indicatorItemHovered ||
+      (root.bar && root.bar.centerSectionRevealHeld === true && root.bar.centerHoverRevealSuppressed !== true)
+  }
+  onAlwaysShowIndicatorsChanged: root.recomputeReveal()
+  onIndicatorAreaHoveredChanged: root.recomputeReveal()
+  onIndicatorItemHoveredChanged: root.recomputeReveal()
+  onBarChanged: root.recomputeReveal()
+  Component.onCompleted: root.recomputeReveal()
+  Connections {
+    target: root.bar
+    ignoreUnknownSignals: true
+    function onCenterSectionRevealHeldChanged() { root.recomputeReveal() }
+    function onCenterHoverRevealSuppressedChanged() { root.recomputeReveal() }
+  }
+  // Safety net: `bar` is injected imperatively, so signal wiring can miss the
+  // first change. Re-evaluate briefly to guarantee the capsule follows hover.
+  Timer {
+    interval: 150
+    repeat: true
+    running: true
+    onTriggered: root.recomputeReveal()
+  }
 
   signal refreshRequested()
 
@@ -171,6 +199,7 @@ BarWidget {
     function refresh(): void {
       root.broadcast("refresh")
     }
+
   }
 
   Timer {
@@ -202,6 +231,10 @@ BarWidget {
       width: implicitWidth
       height: implicitHeight
       clip: true
+
+      Behavior on width {
+        NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+      }
 
       IndicatorBlock {
         id: inactiveHorizontalBlock
@@ -245,6 +278,10 @@ BarWidget {
       width: implicitWidth
       height: implicitHeight
       clip: true
+
+      Behavior on height {
+        NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
+      }
 
       IndicatorBlock {
         id: inactiveVerticalBlock

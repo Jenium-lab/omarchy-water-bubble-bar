@@ -45,6 +45,10 @@ Item {
   property bool useTransparentForeground: false
   property bool transparent: false
   property bool centerSectionHovered: false
+  // The active CenterGestureArea, used by the pointer poller to test whether
+  // the cursor is over the center section (HoverHandlers never fire on this
+  // layer surface; press/click events do).
+  property Item centerHoverArea: null
   // One bar surface exists per monitor and each reports into this count, so a
   // pointer crossing from one monitor's bar to another's stays counted however
   // the enter and leave interleave. A single shared bool would be left false by
@@ -64,7 +68,7 @@ Item {
   readonly property bool notchMode: !vertical && position === "top"
   // Fixed pixels, not Style.space(): the floating look depends on this
   // geometry and must not compress with the font/spacing scale.
-  readonly property int bubbleGap: 6
+  readonly property int bubbleGap: 0
   readonly property int bubbleSideMargin: 0
   readonly property int notchExt: notchMode ? root.bubbleGap : 0
   // Island wrappers exposed by the notch layout so the window input mask can
@@ -136,6 +140,182 @@ Item {
   property var barMoveScreen: null
   property var clickTargets: []
   property var moduleSlots: []
+
+  // ---------------------------------------------------------------------
+  // Services for a replacement bar
+  //
+  // The shell gives a replacement bar a scoped API (PluginShellApi) that
+  // cannot see another plugin's service: only the built-in bar is trusted
+  // with service-capable widget facades. `summon`/`hide`/`toggle` and
+  // `updateEntryInline` are allowed because this manifest is a "bar", but
+  // `serviceFor()` is not, so a widget asking for its own plugin's service
+  // gets null, renders dimmed and stops responding to clicks.
+  //
+  // Two pieces make that work without patching the widget plugins:
+  //
+  // 1. shellFacade() wraps the host's scoped API, answers serviceFor() from
+  //    the bar-local services first, and forwards everything else unchanged.
+  //    Widgets keep using the documented `bar.shell.serviceFor(id)` call.
+  // 2. ensureLocalService() loads that service from the plugin directory,
+  //    lazily, the first time a widget asks for one.
+  //
+  // Loading is demand-driven: a plugin's service is only created when its
+  // own bar widget asks for it, never by scanning the plugin tree.
+  //
+  // Explicit paths win; the conventions below cover the common layouts so a
+  // new service-backed widget works without editing this file.
+  property var localServiceEntries: ({
+    "io.github.sirallap.solfa": "Service.qml",
+    "naolselemon.daymark": "integration/Service.qml"
+  })
+  readonly property var localServiceConventions: [
+    "Service.qml",
+    "integration/Service.qml",
+    "service/Service.qml",
+    "services/Service.qml"
+  ]
+  property var localPluginServices: ({})
+  // Plugin ids whose service could not be loaded. Stops repeated attempts on
+  // every binding re-evaluation.
+  property var localServiceMisses: ({})
+  property var _hostShell: null
+  property bool _installingShellFacade: false
+
+  // Wrap the host's scoped shell API. `shell` is injected by the host after
+  // this object loads, so the wrapper is installed on assignment.
+  onShellChanged: {
+    if (_installingShellFacade) {
+      _installingShellFacade = false
+      return
+    }
+    if (!shell || typeof shell.serviceFor !== "function") return
+    var base = shell
+    _hostShell = base
+    _installingShellFacade = true
+    shell = shellFacade(base)
+  }
+
+  function shellFacade(base) {
+    // Every delegation is guarded: if a future Omarchy drops or renames a
+    // member of the scoped API, widgets get a safe default instead of a
+    // TypeError that would take the bar down.
+    return {
+      get pluginId() { return base.pluginId },
+      get barConfig() { return base.barConfig },
+      get idleConfig() { return base.idleConfig },
+      get appLibrary() { return base.appLibrary },
+      get bar() { return base.bar },
+      serviceFor: function(id) {
+        var key = String(id || "")
+        var local = root.serviceForWidget(key) || root.ensureLocalService(key)
+        if (local) return local
+        return typeof base.serviceFor === "function" ? base.serviceFor(key) : null
+      },
+      firstPartyServiceFor: function(id) {
+        return typeof base.firstPartyServiceFor === "function"
+          ? base.firstPartyServiceFor(String(id || "")) : null
+      },
+      pluginShellForBarEntry: function(ownerId, moduleName) {
+        return typeof base.pluginShellForBarEntry === "function"
+          ? base.pluginShellForBarEntry(String(ownerId || ""), String(moduleName || "")) : null
+      },
+      summon: function(id, payloadJson) {
+        return typeof base.summon === "function"
+          ? base.summon(String(id || ""), String(payloadJson || "")) : false
+      },
+      hide: function(id) {
+        return typeof base.hide === "function" ? base.hide(String(id || "")) : false
+      },
+      toggle: function(id, payloadJson) {
+        return typeof base.toggle === "function"
+          ? base.toggle(String(id || ""), String(payloadJson || "")) : false
+      },
+      isPluginOpen: function(id) {
+        return typeof base.isPluginOpen === "function" ? base.isPluginOpen(String(id || "")) : false
+      },
+      updateEntryInline: function(id, settings) {
+        return typeof base.updateEntryInline === "function"
+          ? base.updateEntryInline(String(id || ""), settings) : false
+      },
+      mutateShellConfig: function(mutator) {
+        return typeof base.mutateShellConfig === "function"
+          ? base.mutateShellConfig(mutator) : false
+      }
+    }
+  }
+
+  function pluginSourceDir(pluginId) {
+    var meta = root.barWidgetRegistry && typeof root.barWidgetRegistry.metadataFor === "function"
+      ? root.barWidgetRegistry.metadataFor(String(pluginId || "")) : null
+    var dir = meta && meta.sourceDir ? String(meta.sourceDir) : ""
+    return dir ? dir.replace(/\/$/, "") : ""
+  }
+
+  function localServiceUrl(pluginId, file) {
+    var dir = root.pluginSourceDir(pluginId)
+    if (!dir || !file) return ""
+    var path = dir + "/" + String(file)
+    // Percent-encode each segment: plugin directories can contain spaces or
+    // characters that would otherwise split the file URL.
+    return "file://" + path.split("/").map(function(part) {
+      return encodeURIComponent(part)
+    }).join("/")
+  }
+
+  function localServiceCandidates(pluginId) {
+    var id = String(pluginId || "")
+    var out = []
+    function add(file) {
+      if (file && out.indexOf(file) === -1) out.push(file)
+    }
+    add(root.localServiceEntries[id])
+    for (var i = 0; i < root.localServiceConventions.length; i++)
+      add(root.localServiceConventions[i])
+    return out
+  }
+
+  function ensureLocalService(pluginId) {
+    var id = String(pluginId || "")
+    if (!id) return null
+    if (root.localPluginServices[id]) return root.localPluginServices[id]
+    if (root.localServiceMisses[id]) return null
+    if (!root.pluginSourceDir(id)) return null
+
+    var files = root.localServiceCandidates(id)
+    for (var i = 0; i < files.length; i++) {
+      var url = root.localServiceUrl(id, files[i])
+      if (!url) continue
+      var comp = null
+      try {
+        comp = Qt.createComponent(url, Component.PreferSynchronous)
+      } catch (e) {
+        comp = null
+      }
+      if (!comp || comp.status !== Component.Ready) continue
+      var svc = comp.createObject(root)
+      if (!svc) continue
+      var next = {}
+      for (var key in root.localPluginServices) next[key] = root.localPluginServices[key]
+      next[id] = svc
+      root.localPluginServices = next
+      console.log("[srijan.bar] local service loaded for " + id + " from " + files[i])
+      return svc
+    }
+
+    // A first-party id (no source dir) or a plugin that ships no bar-side
+    // service is not an error: only remember it if it has a plugin dir.
+    if (root.pluginSourceDir(id)) {
+      var misses = {}
+      for (var seen in root.localServiceMisses) misses[seen] = root.localServiceMisses[seen]
+      misses[id] = true
+      root.localServiceMisses = misses
+    }
+    return null
+  }
+
+  function serviceForWidget(pluginId) {
+    return root.localPluginServices[String(pluginId || "")] || null
+  }
 
   function registerClickTarget(target) {
     if (!target || clickTargets.indexOf(target) !== -1) return
@@ -617,6 +797,32 @@ Item {
     return source ? Util.fileUrl(source) : ""
   }
 
+  IpcHandler {
+    target: "srijan.debug"
+    function forceReveal(): string {
+      var found = false
+      for (var i = 0; i < root.moduleSlots.length; i++) {
+        var it = root.moduleSlots[i]
+        if (it && it.moduleName === "omarchy.indicators" && it.activeItem) {
+          found = true
+          it.activeItem.recomputeReveal()
+          return "found after=" + it.activeItem.revealInactiveIndicators
+        }
+      }
+      return found ? "found false" : "no widget"
+    }
+    function state(): string {
+      var a = root.centerHoverArea
+      var g = a ? a.mapToItem(null, 0, 0) : null
+      var out = "x=" + root.pointerX + " y=" + root.pointerY + " area=" + (a ? "yes" : "NO") + " gx=" + (g ? g.x : -1) + " gy=" + (g ? g.y : -1) + " gw=" + (a ? a.width : -1) + " gh=" + (a ? a.height : -1) + " overBar=" + root._pointerOverBar + " overCenter=" + root._pointerOverCenter + " held=" + root.centerSectionRevealHeld
+      for (var i = 0; i < root.moduleSlots.length; i++) {
+        var it = root.moduleSlots[i]
+        if (it && it.moduleName === "omarchy.indicators") { var wd = it.activeItem; out += " | w=" + (wd ? wd.width : -1) + " reveal=" + (wd ? wd.revealInactiveIndicators : "none") + " bar=" + (wd && wd.bar ? "yes" : "no") + " held=" + (wd && wd.bar ? wd.bar.centerSectionRevealHeld : "na") + " suppressed=" + (wd && wd.bar ? wd.bar.centerHoverRevealSuppressed : "na") + " always=" + (wd ? wd.alwaysShowIndicators : "na") + " alwaysType=" + (wd ? typeof wd.alwaysShowIndicators : "na") + " barType=" + (wd ? typeof wd.bar : "na") + " heldType=" + (wd && wd.bar ? typeof wd.bar.centerSectionRevealHeld : "na") + " suppType=" + (wd && wd.bar ? typeof wd.bar.centerHoverRevealSuppressed : "na") }
+      }
+      return out
+    }
+  }
+
   Component.onCompleted: applyBarConfig()
 
   // Revealing the indicators widens their section, which can slide a neighbour
@@ -644,6 +850,58 @@ Item {
     // in setCenterSectionHovered, so a timer left pending by a pointer that dipped
     // off the bar and came back cannot reveal indicators it never pointed at.
     onTriggered: if (!root.centerSectionHovered && !root.barHovered) root.centerSectionRevealHeld = false
+  }
+
+  // This bar is a Wayland layer surface. Press/click events reach QML, but hover
+  // motion never does: HoverHandler and MouseArea.hoverEnabled both stay false.
+  // Poll the compositor's real pointer position instead and drive the exact same
+  // setCenterSectionHovered/setBarHovered functions from it.
+  property int pointerX: -1
+  property int pointerY: -1
+  property bool pointerOverBar: false
+  property bool _pointerOverCenter: false
+  property bool _pointerOverBar: false
+
+  function refreshPointerHover() {
+    var area = root.centerHoverArea
+    if (!area || root.pointerX < 0 || root.pointerY < 0) return
+
+    // mapToItem(null, ...) gives global (scene) coordinates. The center area
+    // spans the full bar height, so its y-range is the bar's y-range.
+    var p = area.mapToItem(null, 0, 0)
+    var overBar = root.pointerY >= p.y && root.pointerY <= p.y + area.height
+    var overCenter = overBar && root.pointerX >= p.x && root.pointerX <= p.x + area.width
+
+    if (overBar !== root._pointerOverBar) {
+      root._pointerOverBar = overBar
+      root.setBarHovered(overBar)
+    }
+    if (overCenter !== root._pointerOverCenter) {
+      root._pointerOverCenter = overCenter
+      root.setCenterSectionHovered(overCenter)
+    }
+    root.pointerOverBar = overBar
+  }
+
+  Timer {
+    interval: 100
+    repeat: true
+    running: true
+    onTriggered: cursorPosProc.running = true
+  }
+
+  Process {
+    id: cursorPosProc
+    command: ["hyprctl", "cursorpos"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var m = String(line || "").match(/(-?\d+)\s*,\s*(-?\d+)/)
+        if (!m) return
+        root.pointerX = parseInt(m[1], 10)
+        root.pointerY = parseInt(m[2], 10)
+        root.refreshPointerHover()
+      }
+    }
   }
 
   function run(command) {
@@ -1032,13 +1290,7 @@ Item {
     // reveal has to rebuild them — new surface, re-shaped glyphs, re-uploaded
     // textures — which measures ~150ms against ~20ms to tear down. Parking
     // keeps the surface alive, so showing is only a margin change.
-    visible: !remapGuard.remapping
-    exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Auto
-
-    ScreenMoveRemap {
-      id: remapGuard
-      window: barWindow
-    }
+    visible: true
 
     margins {
       top: root.barHidden && root.position === "top" ? -(root.barSize + root.notchExt) : 0
@@ -1644,6 +1896,9 @@ Item {
   component CenterGestureArea: MouseArea {
     id: gestureArea
 
+    Component.onCompleted: root.centerHoverArea = gestureArea
+    Component.onDestruction: if (root.centerHoverArea === gestureArea) root.centerHoverArea = null
+
     property bool dragging: false
     property bool suppressClick: false
     property real pressedX: 0
@@ -2005,7 +2260,15 @@ Item {
     function injectProps() {
       var target = activeItem
       if (!target) return
-      if ("bar" in target) target.bar = root
+      if ("bar" in target) {
+        // The built-in bar is trusted with the real service-capable facades.
+        // A replacement bar is not, so give Solfa's widget a service this bar
+        // loaded itself. Do it before `bar` is assigned so the widget's
+        // service binding resolves on its first evaluation.
+        var trustedBar = root.shell && typeof root.shell.pluginShellForId === "function"
+        if (!trustedBar) root.ensureLocalService(root.canonicalWidgetId(moduleName))
+        target.bar = root
+      }
       if ("moduleName" in target) target.moduleName = moduleName
       if ("settings" in target) target.settings = moduleSettings
     }
