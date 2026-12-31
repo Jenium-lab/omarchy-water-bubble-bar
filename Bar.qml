@@ -71,9 +71,8 @@ Item {
   // Fixed pixels, not Style.space(): the floating look depends on this
   // geometry and must not compress with the font/spacing scale.
   readonly property int bubbleGap: 0
-  // Barely-there 2px outer gap: left and right pills sit nearly flush with
-  // the screen edges.
-  readonly property int bubbleSideMargin: 2
+  // Flush with the screen edges: no outer gap beside the left/right pills.
+  readonly property int bubbleSideMargin: 0
   readonly property int notchExt: notchMode ? root.bubbleGap : 0
   // Island wrappers exposed by the notch layout so the window input mask can
   // pass clicks through the transparent rest of the strip.
