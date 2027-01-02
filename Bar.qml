@@ -39,7 +39,7 @@ Item {
     position: "top",
     transparent: false,
     centerAnchor: "omarchy.clock",
-    layout: { left: [], center: [], right: [] }
+    layout: { left: [], centerBegin: [], center: [], centerEnd: [], right: [] }
   })
   property var layoutConfig: fallbackBarConfig.layout
   property string centerAnchor: ""
@@ -79,25 +79,67 @@ Item {
   property Item islandLeft: null
   property Item islandCenter: null
   property Item islandRight: null
-  // Right pill reveal: compact by default (only `pinned` modules visible).
-  // The chevron on the pill's inner edge toggles this to grow the pill and
-  // reveal the rest of the right modules, then shrink back.
+  // Left/right pill reveal: compact by default (only pinned modules visible).
+  // A chevron on each pill's inner edge toggles it between compact and full.
+  // Stock Omarchy widgets are pinned by default when no entry in the section
+  // declares an explicit boolean `pinned` flag, so fresh installs from this
+  // repo show a useful pill with no third-party widget dependencies. Explicit
+  // `pinned: true` / `pinned: false` flags always win.
+  property bool leftPillExpanded: false
   property bool rightPillExpanded: false
-  // Syncs from the `pinned` flag on right layout entries in shell.json on every
-  // config (re)load, delta or full. Kept in a dedicated reactive list because
-  // live settings deltas patch layoutConfig in place without rebuilding the
-  // module slots, so their stale `entry` objects can't be read for `pinned`.
+  readonly property var defaultLeftPinnedIds: ["omarchy.menu", "omarchy.workspaces"]
+  readonly property var defaultRightPinnedIds: ["omarchy.tray", "omarchy.audio", "omarchy.network", "omarchy.power"]
+  // Dedicated reactive lists: live settings deltas patch layoutConfig in place
+  // without rebuilding module slots, so their stale `entry` objects can't be
+  // read for `pinned`.
+  property var leftPinnedIds: []
   property var rightPinnedIds: []
+  function leftEntryPinned(entry) {
+    return root.leftPinnedIds.indexOf(root.entryId(entry)) !== -1
+  }
   function rightEntryPinned(entry) {
     return root.rightPinnedIds.indexOf(root.entryId(entry)) !== -1
   }
-  function syncRightPinned() {
+  function pinnedIdsFor(region, defaults) {
+    var entries = layoutConfig && Array.isArray(layoutConfig[region]) ? layoutConfig[region] : []
     var list = []
-    var entries = layoutConfig && Array.isArray(layoutConfig.right) ? layoutConfig.right : []
+    var explicit = false
     for (var i = 0; i < entries.length; i++) {
-      if (entries[i] && entries[i].pinned === true) list.push(root.entryId(entries[i]))
+      if (entries[i] && typeof entries[i].pinned === "boolean") {
+        explicit = true
+        if (entries[i].pinned === true) list.push(root.entryId(entries[i]))
+      }
     }
-    rightPinnedIds = list
+    if (!explicit) {
+      for (var d = 0; d < defaults.length; d++) {
+        if (list.indexOf(defaults[d]) === -1 && root.entryIndex(entries, defaults[d]) !== -1)
+          list.push(defaults[d])
+      }
+      // Custom section without any stock default or explicit pin: keep it
+      // visible until the user marks entries, rather than showing an empty pill.
+      if (list.length === 0) {
+        for (var j = 0; j < entries.length; j++)
+          list.push(root.entryId(entries[j]))
+      }
+    }
+    return list
+  }
+  function regionHasUnpinned(region, pinned) {
+    var entries = root.layoutEntries(region)
+    for (var i = 0; i < entries.length; i++) {
+      if (pinned.indexOf(root.entryId(entries[i])) === -1) return true
+    }
+    return false
+  }
+  function syncLeftPinned() {
+    leftPinnedIds = pinnedIdsFor("left", root.defaultLeftPinnedIds)
+  }
+  function syncRightPinned() {
+    rightPinnedIds = pinnedIdsFor("right", root.defaultRightPinnedIds)
+  }
+  function syncPinnedIds() {
+    syncLeftPinned()
+    syncRightPinned()
   }
   // Resolves through fontconfig at paint time (Style.font.family defaults
   // to "monospace"), so changing the system font (via `omarchy-font-set`)
@@ -558,9 +600,13 @@ Item {
   // bar host and scriptable config helpers can't drift on entry shape.
   function normalizeLayout(layout) {
     var normalized = Util.normalizeLayout(Util.isPlainObject(layout) ? layout : fallbackBarConfig.layout)
+    // Stock shell.json splits center widgets across centerBegin, center and
+    // centerEnd. Draw them as one centered group so indicators, clock, weather,
+    // elsewhen and system-update all appear in the center pill.
+    var center = normalized.centerBegin.concat(normalized.center, normalized.centerEnd)
     return {
       left:   pinTrayToInner(normalized.left,   "left"),
-      center: pinTrayToInner(normalized.center, "center"),
+      center: pinTrayToInner(center,            "center"),
       right:  pinTrayToInner(normalized.right,  "right")
     }
   }
@@ -578,22 +624,26 @@ Item {
 
     position = normalizePosition(config.position)
     setRequestedTransparency(config.transparent === true)
-    centerAnchor = Util.canonicalWidgetId(config.centerAnchor || "")
 
     // layoutEntries feeds plain JS arrays to the module Repeaters, and QML
     // cannot diff those: reassigning layoutConfig rebuilds every widget on
     // every monitor. When a shell.json write only changed inline widget
     // settings, patch the live layout and running widgets in place instead.
     var next = normalizeLayout(config.layout)
+    var anchor = Util.canonicalWidgetId(config.centerAnchor || "")
+    if (!anchor && root.entryIndex(next.center, fallbackBarConfig.centerAnchor) !== -1)
+      anchor = fallbackBarConfig.centerAnchor
+    centerAnchor = anchor
+
     var delta = BarModel.inlineSettingsDelta(layoutConfig, next)
     if (delta) {
       applySettingsDelta(delta)
-      syncRightPinned()
+      syncPinnedIds()
       return
     }
     layoutConfig = next
     barConfigSerial++
-    syncRightPinned()
+    syncPinnedIds()
   }
 
   function applySettingsDelta(delta) {
@@ -1491,13 +1541,19 @@ Item {
 
           x: root.bubbleSideMargin
           y: root.bubbleGap
-          width: leftMods.visible ? leftMods.width + hb.pad * 2 : 0
+          width: leftContent.width > 0 ? leftContent.width + hb.pad * 2 : 0
           height: root.barSize
 
-          LeftModules {
-            id: leftMods
+          // Toggle + modules share one row, mirroring the right pill so the
+          // left can expand to reveal non-pinned modules on chevron click.
+          Row {
+            id: leftContent
             x: hb.pad
             anchors.verticalCenter: parent.verticalCenter
+            spacing: 0
+
+            LeftToggle { id: leftToggle }
+            LeftModules { id: leftMods }
           }
         }
 
@@ -1544,7 +1600,7 @@ Item {
           anchors.right: parent.right
           anchors.rightMargin: root.bubbleSideMargin
           y: root.bubbleGap
-          width: rightContent.width + hb.pad * 2 + (rightIsle.popoutInside ? Style.space(10) : 0)
+          width: rightContent.width > 0 ? rightContent.width + hb.pad * 2 + (rightIsle.popoutInside ? Style.space(10) : 0) : 0
           height: root.barSize
 
           Behavior on width {
@@ -1733,12 +1789,41 @@ Item {
     region: "right"
   }
 
+  // Chevron on the left pill's inner edge: toggles the pill between compact
+  // (pinned icons only) and expanded (all left modules revealed).
+  component LeftToggle: Item {
+    id: lt
+    readonly property bool exp: root.leftPillExpanded
+    visible: root.regionHasUnpinned("left", root.leftPinnedIds)
+    width: lt.visible ? root.barSize : 0
+    height: root.barSize
+    anchors.verticalCenter: parent.verticalCenter
+
+    Text {
+      id: ltGlyph
+      anchors.centerIn: parent
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.body
+      color: root.barForeground
+      opacity: root.transparent ? 0.8 : 1
+      text: lt.exp ? "❯" : "❮"
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.LeftButton
+      cursorShape: Qt.PointingHandCursor
+      onClicked: root.leftPillExpanded = !root.leftPillExpanded
+    }
+  }
+
   // Chevron on the right pill's inner edge: toggles the pill between compact
   // (pinned icons only) and expanded (all right modules revealed).
   component RightToggle: Item {
     id: rt
     readonly property bool exp: root.rightPillExpanded
-    width: root.barSize
+    visible: root.regionHasUnpinned("right", root.rightPinnedIds)
+    width: rt.visible ? root.barSize : 0
     height: root.barSize
     anchors.verticalCenter: parent.verticalCenter
 
@@ -2068,10 +2153,11 @@ Item {
     readonly property bool hovered: moduleHover.hovered
     readonly property bool dragSource: root.barDragSource === slot
     readonly property bool panelOpen: root.activePopout === slot.activeItem
-    // Right pill collapse: non-pinned right modules shrink to zero width while
-    // the right pill is compact, so the pill shows only the pinned icons. They
-    // come back when the pill is expanded.
-    readonly property bool rightCollapsed: region === "right" && !root.rightPillExpanded && !root.rightEntryPinned(entry)
+    // Pill collapse: non-pinned left/right modules shrink to zero width while
+    // their pill is compact, so the pill shows only the pinned icons. They
+    // come back when that pill is expanded.
+    readonly property bool pillCollapsed: (region === "left" && !root.leftPillExpanded && !root.leftEntryPinned(entry))
+      || (region === "right" && !root.rightPillExpanded && !root.rightEntryPinned(entry))
     // Modules bigger than the mark they want (a text label in a padded slot,
     // a multi-line stack on a vertical bar) can say how long the open-panel
     // dot should be along the bar, so it tracks what the module paints
@@ -2082,11 +2168,11 @@ Item {
       if (hint !== undefined && hint !== null && hint > 0) return Math.round(hint)
       return Math.max(Style.space(10), Math.round((root.vertical ? slot.height : slot.width) * 0.55))
     }
-    implicitWidth: slot.rightCollapsed ? 0 : (activeItem && activeItem.visible ? (root.vertical ? root.barSize : activeItem.implicitWidth) : 0)
-    implicitHeight: slot.rightCollapsed ? 0 : (activeItem && activeItem.visible ? activeItem.implicitHeight : 0)
+    implicitWidth: slot.pillCollapsed ? 0 : (activeItem && activeItem.visible ? (root.vertical ? root.barSize : activeItem.implicitWidth) : 0)
+    implicitHeight: slot.pillCollapsed ? 0 : (activeItem && activeItem.visible ? activeItem.implicitHeight : 0)
     width: implicitWidth
     height: implicitHeight
-    visible: !slot.rightCollapsed
+    visible: !slot.pillCollapsed
     z: modulePointer.dragging ? 100 : 0
 
     Component.onCompleted: root.registerModuleSlot(slot)

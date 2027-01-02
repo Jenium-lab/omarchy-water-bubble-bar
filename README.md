@@ -42,25 +42,33 @@ omarchy restart shell
 
 ## What's customized vs. stock `omarchy.bar`
 
-**Compact right pill.** The right section of the bar is compact by default:
-only the `pinned` right modules are shown (e.g. tray, network, audio, power),
-and every non-pinned right module collapses to zero width.
+**Stock Omarchy center pill.** `centerBegin`, `center` and `centerEnd` are
+merged into one centered group, so a fresh install shows the built-in clock
+with the stock indicators, elsewhen, weather and system-update widgets
+extending from it. No third-party widgets are required.
 
-A chevron on the inner edge of the right pill (`RightToggle`) expands /
-collapses the pill:
+**Compact left and right pills.** Both side sections are compact by default:
+only pinned modules show, and non-pinned modules collapse to zero width.
+A chevron on a pill's inner edge (`LeftToggle` / `RightToggle`) expands it
+to reveal everything in that section:
 
-- **collapsed (default):** only `pinned` right modules are visible
-- **expanded:** all right modules are revealed
+- **collapsed (default):** only pinned modules are visible
+- **expanded:** all modules in the section are revealed
 
-This is driven by:
+On a fresh install with no boolean `pinned` flags, the built-in defaults are
+pinned automatically:
 
-- `rightPinnedIds` — the set of right layout entries whose `pinned` flag is
-  true in `~/.config/omarchy/shell.json`.
-- `syncRightPinned()` — refreshes that set from `bar.layout.right` in the
-  live config.
-- `rightCollapsed` on each module slot — collapses non-pinned right modules
-  to zero width while the pill is compact.
-- `RightToggle` — the on-bar chevron that toggles `rightPillExpanded`.
+- left: `omarchy.menu`, `omarchy.workspaces`
+- right: `omarchy.tray`, `omarchy.audio`, `omarchy.network`, `omarchy.power`
+
+Explicit `"pinned": true` / `"pinned": false` flags in `~/.config/omarchy/shell.json`
+always override those defaults. Third-party widgets are never auto-pinned.
+If a section has no stock default and no explicit flag, all its modules stay
+visible until pinned flags are added.
+
+This is driven by `leftPinnedIds` / `rightPinnedIds`, synced by
+`syncPinnedIds()`, `pillCollapsed` on each module slot, and the on-bar
+`LeftToggle` / `RightToggle` chevrons.
 
 **Passwordless sudo indicator.** The bundled `io.github.jenium-lab.srijan-bar`
 indicators widget includes `PasswordlessSudo` in its default entries. Hover the
@@ -132,16 +140,20 @@ reload an already-loaded bar (stale QML cache).
 ## Layout
 
 The bar layout lives under the `bar:` key of `~/.config/omarchy/shell.json`.
-To pin a right module so it stays visible when the pill is compact, add
-`"pinned": true` to its entry, for example:
+To pin a left or right module so it stays visible when its pill is compact,
+add `"pinned": true` to its entry, for example:
 
 ```json
 {
   "bar": {
     "id": "io.github.jenium-lab.srijan-bar",
     "layout": {
+      "left": [
+        { "id": "omarchy.menu", "pinned": true },
+        { "id": "omarchy.workspaces", "pinned": true }
+      ],
       "right": [
-        { "id": "srijan.tray", "pinned": true },
+        { "id": "omarchy.tray", "pinned": true },
         { "id": "omarchy.network", "pinned": true },
         { "id": "omarchy.audio", "pinned": true },
         { "id": "omarchy.power", "pinned": true }
